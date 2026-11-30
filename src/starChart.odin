@@ -17,8 +17,8 @@ main :: proc() {
 
     rl.BeginDrawing()
 
-    rl.ClearBackground(rl.RAYBLACK)
-    rl.DrawText("Vega", 20, 20, 20, rl.RAYBLACK)
+    rl.ClearBackground(rl.BLACK)
+    rl.DrawText("Vega", 20, 20, 20, rl.RAYWHITE)
 
     rl.EndDrawing()
   }
