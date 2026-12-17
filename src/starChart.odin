@@ -38,6 +38,13 @@ main :: proc() {
       }
     }
 
+    for i := 1; i <= 4; i += 1 {
+      if starsTexture[4 - i] == rl.RAYWHITE {
+        starsTexture[len(starsTexture) - i] = rl.RAYWHITE
+      } else {
+        starsTexture[len(starsTexture) - i] = rl.BLACK
+      }
+    }
 
     rl.UpdateTexture(screenTexture, raw_data(starsTexture))
     rl.BeginDrawing()
