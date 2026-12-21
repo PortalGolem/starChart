@@ -11,6 +11,11 @@ SCREEN_WIDTH :: 400
 SCREEN_HEIGHT :: 225
 STAR_FILE_PATH :: "stars.csv"
 SCREEN_RATIO :: f32(SCREEN_HEIGHT) / f32(SCREEN_WIDTH)
+CAMERA_SPEED :: 0.5
+
+Vector2 :: struct {
+	x, y: f32,
+}
 
 Vector3 :: struct {
 	x, y, z: f32,
@@ -41,7 +46,6 @@ main :: proc() {
 	blank: rl.Image = rl.GenImageColor(SCREEN_WIDTH, SCREEN_HEIGHT, rl.BLACK)
 	screenTexture: rl.Texture2D = rl.LoadTextureFromImage(blank)
 	defer rl.UnloadTexture(screenTexture)
-	rl.UnloadImage(blank)
 
 
 	rl.SetTargetFPS(60)
@@ -50,13 +54,37 @@ main :: proc() {
 	// main render loop
 	for !rl.WindowShouldClose() {
 
+		for &pixel in starsTexture {
+			pixel = rl.BLACK
+		}
+
+		input := Vector2{0, 0}
+
+		if rl.IsKeyDown(rl.KeyboardKey.W) {
+			input.y += CAMERA_SPEED
+		}
+		if rl.IsKeyDown(rl.KeyboardKey.S) {
+			input.y -= CAMERA_SPEED
+		}
+		if rl.IsKeyDown(rl.KeyboardKey.A) {
+			input.x -= CAMERA_SPEED
+		}
+		if rl.IsKeyDown(rl.KeyboardKey.D) {
+			input.x += CAMERA_SPEED
+		}
+
+		cameraPosition.x += input.x
+		cameraPosition.z += input.y
+
 		for star, num in starData {
-			if star.position.z < 0 {
+			if star.position.z - cameraPosition.z <= 0 {
 				continue
 			}
 
-			screenX: f32 = star.position.x / (star.position.z)
-			screenY: f32 = star.position.y / (star.position.z)
+			screenX: f32 =
+				(star.position.x - cameraPosition.x) / (star.position.z - cameraPosition.z)
+			screenY: f32 =
+				(star.position.y - cameraPosition.y) / (star.position.z - cameraPosition.z)
 
 
 			if screenX > -1 && screenX < 1 && screenY > -SCREEN_RATIO && screenY < SCREEN_RATIO {
