@@ -1,60 +1,125 @@
 package star_chart
 
+import "core:encoding/csv"
+import "core:fmt"
+import "core:os"
+import sc "core:strconv"
+import "core:strings"
 import rl "vendor:raylib"
 
 SCREEN_WIDTH :: 400
 SCREEN_HEIGHT :: 225
+STAR_FILE_PATH :: "stars.csv"
+SCREEN_RATIO :: f32(SCREEN_HEIGHT) / f32(SCREEN_WIDTH)
 
+Vector3 :: struct {
+	x, y, z: f32,
+}
+Star :: struct {
+	position:   Vector3,
+	name:       string,
+	brightness: f32,
+}
 
 
 main :: proc() {
-  rl.InitWindow(SCREEN_WIDTH * 8, SCREEN_HEIGHT * 8, "Star Chart - by portalgolem")
-  defer rl.CloseWindow()
 
-  starsTexture := make([]rl.Color, SCREEN_HEIGHT * SCREEN_WIDTH)
+	// pre-processing steps
 
-  blank : rl.Image = rl.GenImageColor(SCREEN_WIDTH, SCREEN_HEIGHT, rl.BLACK)
-  screenTexture : rl.Texture2D = rl.LoadTextureFromImage(blank)
-  defer rl.UnloadTexture(screenTexture)
-  rl.UnloadImage(blank)
+	// read the star file and store relevant data
 
-  rotation: f32 = 0
+	starData := read_star_csv(STAR_FILE_PATH)
 
-  rl.SetTargetFPS(60)
-  for i := 0; i < (SCREEN_HEIGHT * SCREEN_WIDTH) / 500 ; i += 1 {
-    x := rl.GetRandomValue(0, SCREEN_WIDTH - 1)
-    y := rl.GetRandomValue(0, SCREEN_HEIGHT - 1)
-    starsTexture[y * SCREEN_WIDTH + x] = rl.RAYWHITE
-  }
+	cameraPosition: Vector3 = {0, 0, 0}
 
-  for !rl.WindowShouldClose() {
-    rotation += 0.2
+	// preprare the rendering stuff
+	rl.InitWindow(SCREEN_WIDTH * 8, SCREEN_HEIGHT * 8, "Star Chart - by portalgolem")
+	defer rl.CloseWindow()
 
-    for i := 0; i < SCREEN_HEIGHT * SCREEN_WIDTH - 4; i += 1 {
-      if starsTexture[i + 4] == rl.RAYWHITE {
-        starsTexture[i] = rl.RAYWHITE
-      } else {
-        starsTexture[i] = rl.BLACK
-      }
-    }
+	starsTexture := make([]rl.Color, SCREEN_HEIGHT * SCREEN_WIDTH)
 
-    for i := 1; i <= 4; i += 1 {
-      if starsTexture[4 - i] == rl.RAYWHITE {
-        starsTexture[len(starsTexture) - i] = rl.RAYWHITE
-      } else {
-        starsTexture[len(starsTexture) - i] = rl.BLACK
-      }
-    }
+	blank: rl.Image = rl.GenImageColor(SCREEN_WIDTH, SCREEN_HEIGHT, rl.BLACK)
+	screenTexture: rl.Texture2D = rl.LoadTextureFromImage(blank)
+	defer rl.UnloadTexture(screenTexture)
+	rl.UnloadImage(blank)
 
-    rl.UpdateTexture(screenTexture, raw_data(starsTexture))
-    rl.BeginDrawing()
 
-    rl.ClearBackground(rl.BLACK)
-    
-    rl.DrawTextureEx(screenTexture, {0, 0}, 0, 8, rl.WHITE)
+	rl.SetTargetFPS(60)
 
-    rl.DrawText("Vega", 20, 20, 20, rl.RAYWHITE)
-    
-    rl.EndDrawing()
-  }
+
+	// main render loop
+	for !rl.WindowShouldClose() {
+
+		for star, num in starData {
+			if star.position.z < 0 {
+				continue
+			}
+
+			screenX: f32 = star.position.x / (star.position.z)
+			screenY: f32 = star.position.y / (star.position.z)
+
+			if screenX > -1 && screenX < 1 && screenY > -SCREEN_RATIO && screenY < SCREEN_RATIO {
+				starsTexture[int(((screenY / SCREEN_RATIO) + 1) / 2 * SCREEN_HEIGHT) * SCREEN_WIDTH + int((screenX + 1) / 2 * SCREEN_WIDTH)] =
+					rl.RAYWHITE
+			}
+		}
+
+		rl.UpdateTexture(screenTexture, raw_data(starsTexture))
+		rl.BeginDrawing()
+
+		rl.ClearBackground(rl.BLACK)
+
+		rl.DrawTextureEx(screenTexture, {0, 0}, 0, 8, rl.WHITE)
+
+		rl.DrawText("Vega", 20, 20, 20, rl.RAYWHITE)
+
+		rl.EndDrawing()
+	}
+}
+
+// Reads the CSV file and returns a dynamic array with all the processed star data
+read_star_csv :: proc(filename: string) -> [dynamic]Star {
+	output := make([dynamic]Star)
+	r: csv.Reader
+	r.trim_leading_space = true
+	r.reuse_record = true // Without it you have to delete(record)
+	r.reuse_record_buffer = true // Without it you have to delete each of the fields within it
+	defer csv.reader_destroy(&r)
+
+	handle, err := os.open(filename)
+	if err != nil {
+		fmt.eprintfln("Unable to open file: %v. Error: %v", filename, err)
+		return nil
+	}
+	defer os.close(handle)
+	csv.reader_init(&r, os.to_stream(handle))
+	csv.iterator_next(&r)
+	for record, line_idx in csv.iterator_next(&r) {
+		append(
+			&output,
+			Star {
+				name = strings.clone(record[6]),
+				position = {
+					parse_f32_or_zero(record[17]),
+					parse_f32_or_zero(record[18]),
+					parse_f32_or_zero(record[19]),
+				},
+				brightness = parse_f32_or_zero(record[13]),
+			},
+		)
+	}
+
+	if err := csv.iterator_last_error(r); err != nil && !csv.is_io_error(err, .EOF) {
+		fmt.eprintfln("CSV error: %v", err)
+	}
+
+	return output
+}
+
+parse_f32_or_zero :: proc(s: string) -> f32 {
+	value, ok := sc.parse_f32(s)
+	if !ok {
+		return 0
+	}
+	return value
 }
