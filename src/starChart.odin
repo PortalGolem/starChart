@@ -58,6 +58,7 @@ main :: proc() {
 			screenX: f32 = star.position.x / (star.position.z)
 			screenY: f32 = star.position.y / (star.position.z)
 
+
 			if screenX > -1 && screenX < 1 && screenY > -SCREEN_RATIO && screenY < SCREEN_RATIO {
 				starsTexture[int(((screenY / SCREEN_RATIO) + 1) / 2 * SCREEN_HEIGHT) * SCREEN_WIDTH + int((screenX + 1) / 2 * SCREEN_WIDTH)] =
 					rl.RAYWHITE
