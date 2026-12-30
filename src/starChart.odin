@@ -3,6 +3,7 @@ package star_chart
 import "core:encoding/csv"
 import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import sc "core:strconv"
 import "core:strings"
 import rl "vendor:raylib"
@@ -12,22 +13,34 @@ SCREEN_HEIGHT :: 225
 STAR_FILE_PATH :: "stars.csv"
 SCREEN_RATIO :: f32(SCREEN_HEIGHT) / f32(SCREEN_WIDTH)
 CAMERA_SPEED :: 0.5
+CAMERA_SENSITIVITY :: 0.01
+MAX_LABEL_COUNT :: 3
 
-Vector2 :: struct {
-	x, y: f32,
-}
+Vector2 :: [2]f32
 
-Vector3 :: struct {
-	x, y, z: f32,
-}
+Vector3 :: [3]f32
+
 Star :: struct {
 	position:   Vector3,
 	name:       string,
 	brightness: f32,
+	canLabel:   bool,
 }
+
+Label :: struct {
+	position: Vector2,
+	name:     string,
+}
+
+exe_dir: string
 
 
 main :: proc() {
+
+
+	exe_path := os.args[0]
+	exe_dir := filepath.dir(exe_path)
+
 
 	// pre-processing steps
 
@@ -36,9 +49,11 @@ main :: proc() {
 	starData := read_star_csv(STAR_FILE_PATH)
 
 	cameraPosition: Vector3 = {0, 0, 0}
+	cameraRotation: rl.Quaternion = rl.Quaternion(1)
 
 	// preprare the rendering stuff
 	rl.InitWindow(SCREEN_WIDTH * 8, SCREEN_HEIGHT * 8, "Star Chart - by portalgolem")
+	rl.SetExitKey(rl.KeyboardKey.KEY_NULL)
 	defer rl.CloseWindow()
 
 	starsTexture := make([]rl.Color, SCREEN_HEIGHT * SCREEN_WIDTH)
@@ -54,37 +69,65 @@ main :: proc() {
 	// main render loop
 	for !rl.WindowShouldClose() {
 
+		starLabels: [dynamic]Label
+
 		for &pixel in starsTexture {
 			pixel = rl.BLACK
 		}
 
-		input := Vector2{0, 0}
+		movementInput := Vector3{0, 0, 0}
 
 		if rl.IsKeyDown(rl.KeyboardKey.W) {
-			input.y += CAMERA_SPEED
+			movementInput.z += CAMERA_SPEED
 		}
 		if rl.IsKeyDown(rl.KeyboardKey.S) {
-			input.y -= CAMERA_SPEED
+			movementInput.z -= CAMERA_SPEED
 		}
 		if rl.IsKeyDown(rl.KeyboardKey.A) {
-			input.x -= CAMERA_SPEED
+			movementInput.x -= CAMERA_SPEED
 		}
 		if rl.IsKeyDown(rl.KeyboardKey.D) {
-			input.x += CAMERA_SPEED
+			movementInput.x += CAMERA_SPEED
 		}
 
-		cameraPosition.x += input.x
-		cameraPosition.z += input.y
+		lookInput := rl.GetMouseDelta()
 
-		for star, num in starData {
-			if star.position.z - cameraPosition.z <= 0 {
+		if rl.IsMouseButtonPressed(rl.MouseButton.LEFT) {
+			rl.DisableCursor()
+		}
+		if rl.IsKeyDown(rl.KeyboardKey.ESCAPE) {
+			rl.EnableCursor()
+		}
+
+		cameraRotation =
+			cameraRotation *
+			rl.QuaternionFromAxisAngle(
+				rl.Vector3RotateByQuaternion(Vector3{0, 1, 0}, cameraRotation),
+				lookInput.x * CAMERA_SENSITIVITY,
+			)
+		cameraRotation =
+			cameraRotation *
+			rl.QuaternionFromAxisAngle(
+				rl.Vector3RotateByQuaternion(Vector3{1, 0, 0}, cameraRotation),
+				lookInput.y * CAMERA_SENSITIVITY,
+			)
+		cameraPosition += rl.Vector3RotateByQuaternion(movementInput, cameraRotation)
+
+		for &star, num in starData {
+
+			relativePosition: Vector3
+
+			relativePosition = star.position - cameraPosition
+
+			relativePosition = rl.Vector3RotateByQuaternion(relativePosition, 1 / cameraRotation)
+
+			if relativePosition.z <= 0 {
+				star.canLabel = true
 				continue
 			}
 
-			screenX: f32 =
-				(star.position.x - cameraPosition.x) / (star.position.z - cameraPosition.z)
-			screenY: f32 =
-				(star.position.y - cameraPosition.y) / (star.position.z - cameraPosition.z)
+			screenX: f32 = relativePosition.x / relativePosition.z
+			screenY: f32 = relativePosition.y / relativePosition.z
 
 
 			if screenX > -1 && screenX < 1 && screenY > -SCREEN_RATIO && screenY < SCREEN_RATIO {
@@ -115,7 +158,9 @@ read_star_csv :: proc(filename: string) -> [dynamic]Star {
 	r.reuse_record_buffer = true // Without it you have to delete each of the fields within it
 	defer csv.reader_destroy(&r)
 
-	handle, err := os.open(filename)
+	filepath, _ := filepath.join({exe_dir, filename})
+
+	handle, err := os.open(filepath)
 	if err != nil {
 		fmt.eprintfln("Unable to open file: %v. Error: %v", filename, err)
 		return nil
